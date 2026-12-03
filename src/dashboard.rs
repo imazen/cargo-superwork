@@ -4,7 +4,7 @@ use crate::release;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 struct RepoRow {
@@ -79,7 +79,10 @@ pub fn run(root: &Path, config: &SuperworkConfig) -> Result<(), String> {
                     let results = Arc::clone(&results);
                     thread::spawn(move || {
                         let status = check_ci_status(&gh_repo).unwrap_or_else(|| "?".to_string());
-                        results.lock().unwrap().insert(repo_dir, status);
+                        results
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .insert(repo_dir, status);
                     })
                 })
                 .collect();
@@ -88,7 +91,10 @@ pub fn run(root: &Path, config: &SuperworkConfig) -> Result<(), String> {
             }
         }
 
-        Arc::try_unwrap(results).unwrap().into_inner().unwrap()
+        Arc::try_unwrap(results)
+            .unwrap()
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner)
     };
 
     // Merge CI into rows

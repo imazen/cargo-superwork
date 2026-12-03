@@ -251,7 +251,7 @@ fn check_github_parallel(
     Vec<(String, String)>,                // CI failures: (repo, status)
     BTreeMap<String, Vec<(u64, String)>>, // Open issues: repo -> [(number, title)]
 ) {
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, PoisonError};
     use std::thread;
 
     let ci_failures: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
@@ -270,14 +270,20 @@ fn check_github_parallel(
                     // Check CI status
                     if let Some(status) = check_ci_status(&repo) {
                         if status != "success" && status != "no_runs" {
-                            ci_failures.lock().unwrap().push((repo.clone(), status));
+                            ci_failures
+                                .lock()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .push((repo.clone(), status));
                         }
                     }
 
                     // Fetch open issues
                     let issues = fetch_open_issues(&repo);
                     if !issues.is_empty() {
-                        open_issues.lock().unwrap().insert(repo, issues);
+                        open_issues
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .insert(repo, issues);
                     }
                 })
             })
@@ -288,8 +294,14 @@ fn check_github_parallel(
         }
     }
 
-    let ci = Arc::try_unwrap(ci_failures).unwrap().into_inner().unwrap();
-    let issues = Arc::try_unwrap(open_issues).unwrap().into_inner().unwrap();
+    let ci = Arc::try_unwrap(ci_failures)
+        .unwrap()
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner);
+    let issues = Arc::try_unwrap(open_issues)
+        .unwrap()
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner);
     (ci, issues)
 }
 

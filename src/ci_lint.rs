@@ -580,7 +580,7 @@ fn glob_match(pattern: &str, text: &str) -> bool {
 // ── Crates.io queries (for --online mode) ──
 
 fn query_published_versions(names: &[String]) -> BTreeMap<String, Option<String>> {
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, PoisonError};
     use std::thread;
 
     let results: Arc<Mutex<BTreeMap<String, Option<String>>>> =
@@ -595,7 +595,10 @@ fn query_published_versions(names: &[String]) -> BTreeMap<String, Option<String>
                 let results = Arc::clone(&results);
                 thread::spawn(move || {
                     let version = query_crate_version(&name);
-                    results.lock().unwrap().insert(name, version);
+                    results
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(name, version);
                 })
             })
             .collect();
@@ -605,7 +608,10 @@ fn query_published_versions(names: &[String]) -> BTreeMap<String, Option<String>
         }
     }
 
-    Arc::try_unwrap(results).unwrap().into_inner().unwrap()
+    Arc::try_unwrap(results)
+        .unwrap()
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 
 fn query_crate_version(crate_name: &str) -> Option<String> {
