@@ -195,7 +195,7 @@ pub fn run_needs_publish(
 /// Query crates.io for all crate names in parallel.
 /// Returns a map of crate_name -> Option<(version, repo_url)>.
 fn query_crates_io_parallel(names: &[String]) -> BTreeMap<String, Option<(String, String)>> {
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, PoisonError};
     use std::thread;
 
     #[allow(clippy::type_complexity)]
@@ -212,7 +212,10 @@ fn query_crates_io_parallel(names: &[String]) -> BTreeMap<String, Option<(String
                 let results = Arc::clone(&results);
                 thread::spawn(move || {
                     let result = query_crates_io(&name);
-                    results.lock().unwrap().insert(name, result);
+                    results
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(name, result);
                 })
             })
             .collect();
@@ -222,7 +225,10 @@ fn query_crates_io_parallel(names: &[String]) -> BTreeMap<String, Option<(String
         }
     }
 
-    Arc::try_unwrap(results).unwrap().into_inner().unwrap()
+    Arc::try_unwrap(results)
+        .unwrap()
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Query crates.io for version and repository URL.

@@ -4,7 +4,7 @@ use crate::graph;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Run an arbitrary command in every repo, ordered by dependency graph.
 pub fn run_cmd(
@@ -40,7 +40,7 @@ pub fn run_cmd(
 
         if jobs > 1 && level_repos.len() > 1 {
             // Parallel execution within level
-            use std::sync::{Arc, Mutex};
+            use std::sync::{Arc, Mutex, PoisonError};
             use std::thread;
 
             #[allow(clippy::type_complexity)]
@@ -57,7 +57,10 @@ pub fn run_cmd(
                         let results_ref = Arc::clone(&results_vec);
                         thread::spawn(move || {
                             let result = run_shell_cmd(&cmd, &repo_path);
-                            results_ref.lock().unwrap().push((repo_dir, result));
+                            results_ref
+                                .lock()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .push((repo_dir, result));
                         })
                     })
                     .collect();
@@ -66,7 +69,7 @@ pub fn run_cmd(
                 }
             }
 
-            let batch = results_vec.lock().unwrap();
+            let batch = results_vec.lock().unwrap_or_else(PoisonError::into_inner);
             for (repo_dir, result) in batch.iter() {
                 match result {
                     Ok(output) if output.success => {
@@ -479,11 +482,18 @@ pub fn run_outdated(
                                 .map(|l| l.to_string())
                                 .collect();
                             if !outdated.is_empty() {
-                                results.lock().unwrap().push((repo_dir, outdated));
+                                results
+                                    .lock()
+                                    .unwrap_or_else(PoisonError::into_inner)
+                                    .push((repo_dir, outdated));
                             }
                         }
                         Err(e) => {
-                            errors.lock().unwrap().push(format!("{repo_dir}: {e}"));
+                            let error = format!("{repo_dir}: {e}");
+                            errors
+                                .lock()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .push(error);
                         }
                     }
                 })
@@ -494,8 +504,14 @@ pub fn run_outdated(
         }
     }
 
-    let mut results = Arc::try_unwrap(results).unwrap().into_inner().unwrap();
-    let errors = Arc::try_unwrap(errors).unwrap().into_inner().unwrap();
+    let mut results = Arc::try_unwrap(results)
+        .unwrap()
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner);
+    let errors = Arc::try_unwrap(errors)
+        .unwrap()
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner);
 
     results.sort_by(|a, b| a.0.cmp(&b.0));
 
