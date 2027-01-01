@@ -723,7 +723,7 @@ fn find_member_manifest(
             let toml = entry.path().join("Cargo.toml");
             if toml.exists() {
                 if let Ok(content) = std::fs::read_to_string(&toml) {
-                    if let Ok(doc) = content.parse::<toml::Value>() {
+                    if let Ok(doc) = toml::from_str::<toml::Value>(&content) {
                         if let Some(name) = doc
                             .get("package")
                             .and_then(|p| p.as_table())
