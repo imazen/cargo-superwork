@@ -800,7 +800,7 @@ fn compute_dep_path(
     let root_toml = sibling_path.join("Cargo.toml");
     if root_toml.exists() {
         if let Ok(content) = std::fs::read_to_string(&root_toml) {
-            if let Ok(doc) = content.parse::<toml::Value>() {
+            if let Ok(doc) = toml::from_str::<toml::Value>(&content) {
                 // Direct package match at root
                 if doc
                     .get("package")
@@ -1063,7 +1063,7 @@ fn find_manifests(repo_dir: &Path) -> Vec<PathBuf> {
 
     // Check for workspace members
     if let Ok(content) = std::fs::read_to_string(&root_toml) {
-        if let Ok(doc) = content.parse::<toml::Value>() {
+        if let Ok(doc) = toml::from_str::<toml::Value>(&content) {
             if let Some(members) = doc
                 .get("workspace")
                 .and_then(|w| w.as_table())

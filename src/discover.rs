@@ -112,7 +112,7 @@ pub fn scan_ecosystem_with_cwd(
         if let Some(ws_root) = &info.workspace_root {
             if info.manifest_path.starts_with(&cwd) && !ws_dep_tables.contains_key(ws_root) {
                 if let Ok(content) = std::fs::read_to_string(ws_root) {
-                    if let Ok(doc) = content.parse::<toml::Value>() {
+                    if let Ok(doc) = toml::from_str::<toml::Value>(&content) {
                         if let Some(ws_deps) = doc
                             .get("workspace")
                             .and_then(|w| w.as_table())
@@ -176,7 +176,7 @@ pub fn scan_ecosystem(
         if let Some(ws_root) = &info.workspace_root {
             if !ws_dep_tables.contains_key(ws_root) {
                 if let Ok(content) = std::fs::read_to_string(ws_root) {
-                    if let Ok(doc) = content.parse::<toml::Value>() {
+                    if let Ok(doc) = toml::from_str::<toml::Value>(&content) {
                         if let Some(ws_deps) = doc
                             .get("workspace")
                             .and_then(|w| w.as_table())
